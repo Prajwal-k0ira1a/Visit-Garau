@@ -1,0 +1,52 @@
+name: backend
+
+on:
+  push:
+    paths: ["visit-garau/**", ".github/workflows/backend.yml"]
+  pull_request:
+    paths: ["visit-garau/**", ".github/workflows/backend.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: visit-garau
+
+    # Throwaway database for CI only. It is destroyed when the job ends.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: visitgarau_ci_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # CI-only values for the throwaway container above. Not real secrets.
+      DATABASE_URL: postgres://ci:ci@localhost:5432/unused_dev_database
+      TEST_DATABASE_URL: postgres://ci:ci@localhost:5432/visitgarau_ci_test
+      JWT_ACCESS_SECRET: ci-only-jwt-secret-not-used-anywhere-else-0123456789
+      ALLOWED_ORIGINS: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: visit-garau/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: visit-garau/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm db:migrate:test
+      - run: pnpm test
